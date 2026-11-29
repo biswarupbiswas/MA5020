@@ -1,7 +1,7 @@
 # ==============================================================================
 # 2D Euler equations: q = (rho, rho u, rho v, E),  p = (gamma-1)(E - rho (u^2+v^2)/2)
 # Problems: (1) a 2D Riemann problem on [0,1]^2, (2) the isentropic vortex (smooth, exact solution)
-# Method: finite volume, Rusanov and HLLC fluxes, dimensional splitting (x- and y-sweeps)
+# Method: finite volume, Rusanov and HLLC fluxes, unsplit update with all four face fluxes
 # Course: MA4110/MA5020 - Computational Methods for Fluid Flow (Lecture 17)
 #
 # The file is split into cells (lines starting with ##). In VS Code run one
@@ -61,56 +61,48 @@ for (name, F) in [("Rusanov", rusanov_x), ("HLLC", hllc_x)]
             round.(flux_y(F, cons(1.0, 0, 0, 1.0), cons(0.125, 0, 0, 0.1)), digits=5))
 end
 
-## 4. Ghost cells: transmissive (copy), wall (mirror the normal velocity); periodic is handled in the sweeps
+## 4. Ghost cells: transmissive (copy), wall (mirror the normal velocity), periodic (wrap around)
 function ghost(q, bc, normal)          # normal = 2 for x-walls (u), 3 for y-walls (v)
     g = copy(q)
     bc == :wall && (g[normal] = -g[normal])
     return g
 end
 
-## 5. One x-sweep and one y-sweep over the whole grid
-#    Q is an Nx × Ny matrix of 4-vectors
-function x_sweep(numflux, Q, dt, dx, bc)
+## 5. Extend the grid by one ghost cell on each side
+#    Q is an Nx × Ny matrix of 4-vectors; Qg is (Nx+2) × (Ny+2), corners are never used
+function add_ghosts(Q, bc)
     Nx, Ny = size(Q)
-    Qn = similar(Q)
+    Qg = Matrix{Vector{Float64}}(undef, Nx + 2, Ny + 2)
+    Qg[2:Nx+1, 2:Ny+1] = Q
     for j in 1:Ny
-        row = bc == :periodic ? [[Q[Nx, j]]; Q[:, j]; [Q[1, j]]] :
-                               [[ghost(Q[1, j], bc, 2)]; Q[:, j]; [ghost(Q[Nx, j], bc, 2)]]
-        F = [numflux(row[i], row[i+1]) for i in 1:Nx+1]
-        for i in 1:Nx
-            Qn[i, j] = Q[i, j] - (dt / dx) * (F[i+1] - F[i])
-        end
+        Qg[1, j+1]    = bc == :periodic ? Q[Nx, j] : ghost(Q[1, j], bc, 2)
+        Qg[Nx+2, j+1] = bc == :periodic ? Q[1, j]  : ghost(Q[Nx, j], bc, 2)
     end
-    return Qn
-end
-
-function y_sweep(numflux, Q, dt, dy, bc)
-    Nx, Ny = size(Q)
-    Qn = similar(Q)
     for i in 1:Nx
-        col = bc == :periodic ? [[Q[i, Ny]]; Q[i, :]; [Q[i, 1]]] :
-                               [[ghost(Q[i, 1], bc, 3)]; Q[i, :]; [ghost(Q[i, Ny], bc, 3)]]
-        G = [flux_y(numflux, col[j], col[j+1]) for j in 1:Ny+1]
-        for j in 1:Ny
-            Qn[i, j] = Q[i, j] - (dt / dy) * (G[j+1] - G[j])
-        end
+        Qg[i+1, 1]    = bc == :periodic ? Q[i, Ny] : ghost(Q[i, 1], bc, 3)
+        Qg[i+1, Ny+2] = bc == :periodic ? Q[i, 1]  : ghost(Q[i, Ny], bc, 3)
     end
-    return Qn
+    return Qg
 end
 
-## 6. Time loop with dimensional splitting (order of sweeps alternates)
+## 6. Time loop: the finite volume update with all four fluxes computed from Q^n
+#    dt (max(|u|+c)/dx + max(|v|+c)/dy) = cfl  (the 2D CFL condition needs cfl <= 1)
 function solve2d(numflux, Q, dx, dy, t_final; cfl=0.9, bc=:transmissive)
+    Nx, Ny = size(Q)
     t, n = 0.0, 0
     while t < t_final - 1e-12
         sx = maximum(q -> (W = prim(q); abs(W[2]) + soundspeed(W[1], W[4])), Q)
         sy = maximum(q -> (W = prim(q); abs(W[3]) + soundspeed(W[1], W[4])), Q)
-        dt = min(cfl * min(dx / sx, dy / sy), t_final - t)
-        if iseven(n)
-            Q = y_sweep(numflux, x_sweep(numflux, Q, dt, dx, bc), dt, dy, bc)
-        else
-            Q = x_sweep(numflux, y_sweep(numflux, Q, dt, dy, bc), dt, dx, bc)
-        end
+        dt = min(cfl / (sx / dx + sy / dy), t_final - t)
+        Qg = add_ghosts(Q, bc)
+        F = [numflux(Qg[i, j+1], Qg[i+1, j+1]) for i in 1:Nx+1, j in 1:Ny]     # F[i,j] = F_{i-1/2,j}
+        G = [flux_y(numflux, Qg[i+1, j], Qg[i+1, j+1]) for i in 1:Nx, j in 1:Ny+1]  # G[i,j] = G_{i,j-1/2}
+        Q = [Q[i, j] - (dt / dx) * (F[i+1, j] - F[i, j]) - (dt / dy) * (G[i, j+1] - G[i, j])
+             for i in 1:Nx, j in 1:Ny]
         t += dt; n += 1
+        if any(q -> (W = prim(q); !(W[1] > 0 && W[4] > 0)), Q)
+            println("negative density or pressure at step $n: the scheme blew up"); break
+        end
     end
     println(rpad(string(numflux), 10), " reached t = $t in $n steps")
     return Q

@@ -1,6 +1,6 @@
 # MA4110/MA5020 – Computational Methods for Fluid Flow
 ## 📢 Announcements <span class="update-badge">New updates</span>
-- **Nov 19, 2026**: [Lecture 17](pdfs/lecture17.pdf) (Finite Volume Methods in Two Dimensions: Dimensional Splitting, 2D Riemann Problem and Isentropic Vortex) notes with [two codes](codes.md), and [Tutorial Sheet 4](pdfs/tutorial04.pdf) (Lectures 14 to 17) have been uploaded.
+- **Nov 19, 2026**: [Lecture 17](pdfs/lecture17.pdf) (Finite Volume Methods in Two Dimensions: 2D Riemann Problem and Isentropic Vortex) notes with [code](codes.md), and [Tutorial Sheet 4](pdfs/tutorial04.pdf) (Lectures 14 to 17) have been uploaded.
 - **Nov 18, 2026**: [Lecture 16](pdfs/lecture16.pdf) (The Euler Equations: Eigenvalues, the Sod Shock Tube, Rusanov, HLL and HLLC Solvers, and Boundary Conditions) notes, the [HLLC code for the Euler equations](codes.md) and the [symbolic eigenvalue code](codes.md) have been uploaded.
 - **Nov 18, 2026**: [Lecture 15](pdfs/lecture15.pdf) (Shallow Water Equations and Approximate Riemann Solvers: Rusanov, HLL and Roe) notes and the [shallow water solvers code](codes.md) have been uploaded.
 - **Nov 04, 2026**: [Lecture 14](pdfs/lecture14.pdf) (Linear Hyperbolic Systems: Hyperbolicity, Characteristic Variables, the Riemann Problem, and Godunov's Method for Systems) notes and the [Godunov code for linear acoustics](codes.md) have been uploaded.
